@@ -1,6 +1,8 @@
 #include <GL/glew.h>
 #include <GLFW/glfw3.h>
 
+#include "./loader.cpp"
+
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -22,7 +24,8 @@ float lastFrame = 0.0f;
 glm::vec3 movablePos(0.0f, 0.0f, -2.0f);
 
 void processInput(GLFWwindow *window) {
-  float speed = 2.0f * deltaTime;
+  // float speed = 10.0f * deltaTime;
+  float speed = 500.0f * deltaTime;
 
   if (glfwGetKey(window, GLFW_KEY_UP) == GLFW_PRESS)
     movablePos.z += speed;
@@ -71,10 +74,6 @@ int main() {
 
   glEnable(GL_DEPTH_TEST);
   glDisable(GL_CULL_FACE);
-
-  std::cout << "OpenGL Vendor: " << glGetString(GL_VENDOR) << std::endl;
-  std::cout << "Renderer: " << glGetString(GL_RENDERER) << std::endl;
-  std::cout << "Version: " << glGetString(GL_VERSION) << std::endl;
 
   Shader shader("shaders/vertex.glsl", "shaders/fragment.glsl");
 
@@ -133,6 +132,15 @@ int main() {
   unsigned int texPrism = loadTexture("textures/brick2.png");
   unsigned int texMovable = loadTexture("textures/sphere.png");
 
+  // --- Load OBJ mesh and diffuse texture ---
+  // Mesh catMesh = LoadOBJ("cat/cat.obj");
+  // Texture catTex = LoadTexture("cat/cat.jpg");
+  // Mesh catMesh = LoadOBJ("car/car.obj");
+  // Texture catTex = LoadTexture("car/car.jpg");
+
+  // Model eye = LoadOBJWithMaterials("obj/eyeball.obj");
+  Model eye = LoadOBJWithMaterials("models/bed/Bed.obj");
+
   while (!glfwWindowShouldClose(window)) {
     float currentFrame = glfwGetTime();
     deltaTime = currentFrame - lastFrame;
@@ -184,8 +192,24 @@ int main() {
     shader.setMat4("model", model);
     glDrawElements(GL_TRIANGLES, 36, GL_UNSIGNED_INT, 0);
 
+    // eyeball
+    model = glm::translate(glm::mat4(0.01f), movablePos);
+    shader.setMat4("model", model);
+    shader.setInt("texture1", 0);
+
+    for (const auto &sub : eye.submeshes) {
+      GLuint tex = eye.materials[sub.materialIndex].diffuseTex;
+      glBindTexture(GL_TEXTURE_2D, tex);
+
+      glBindVertexArray(sub.vao);
+      glDrawElements(GL_TRIANGLES, sub.indexCount, GL_UNSIGNED_INT, 0);
+    }
+
     glfwSwapBuffers(window);
     glfwPollEvents();
+
+    // model = glm::translate(glm::mat4(1.0f), movablePos);
+    // shader.setMat4("model", model);
   }
 
   glfwTerminate();

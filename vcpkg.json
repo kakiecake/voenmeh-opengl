@@ -1,5 +1,5 @@
 {
     "name": "opengl-project",
     "version": "1.0.0",
-    "dependencies": ["glfw3", "glew", "glm", "stb"]
+    "dependencies": ["glfw3", "glew", "glm", "stb", "tinyobjloader"]
 }

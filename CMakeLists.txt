@@ -25,6 +25,9 @@ add_library(stb INTERFACE)
 target_include_directories(stb INTERFACE ${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/include)
 target_link_libraries(scene PRIVATE stb)
 
+find_package(tinyobjloader CONFIG REQUIRED)
+target_link_libraries(scene PRIVATE tinyobjloader::tinyobjloader)
+
 target_link_libraries(scene PRIVATE
     OpenGL::GL
     glfw

@@ -50,4 +50,8 @@ public:
   void setVec3(const std::string &name, const glm::vec3 &v) {
     glUniform3fv(glGetUniformLocation(ID, name.c_str()), 1, &v[0]);
   }
+
+  void setInt(const std::string &name, const int i) {
+    glUniform1i(glGetUniformLocation(ID, name.c_str()), i);
+  }
 };

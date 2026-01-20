@@ -14,7 +14,7 @@ const vec3 lightColor = vec3(1.0);
 
 void main()
 {
-    vec3 ambient = 0.1 * lightColor;
+    vec3 ambient = 0.2 * lightColor;
 
     vec3 norm = normalize(Normal);
     vec3 lightDir = normalize(lightPos - FragPos);
