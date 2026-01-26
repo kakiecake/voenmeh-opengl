@@ -4,12 +4,14 @@ out vec4 FragColor;
 
 in vec3 FragPos;
 in vec3 Normal;
-in vec2 TexCoord;
+in vec2 TexCoords;
 
-uniform sampler2D texture1;
+uniform sampler2D texture_diffuse1;
 uniform vec3 viewPos;
 
-const vec3 lightPos = vec3(1.5,2.0,2.0);
+// const vec3 lightPos = vec3(1.5,2.0,2.0);
+const vec3 lightPos = vec3(0, 2, 1.5);
+// const vec3 lightColor = vec3(1.0);
 const vec3 lightColor = vec3(1.0);
 
 void main()
@@ -26,8 +28,24 @@ void main()
     float spec = pow(max(dot(norm,halfwayDir),0.0),32.0);
     vec3 specular = 1.0 * spec * lightColor;
 
-    vec3 texColor = texture(texture1, TexCoord).rgb;
+    vec3 texColor = texture(texture_diffuse1, TexCoords).rgb;
     vec3 result = (ambient + diffuse + specular) * texColor;
 
     FragColor = vec4(result,1.0);
 }
+
+// #version 330 core
+//
+// out vec4 FragColor;
+//
+// in vec2 TexCoords;
+// in vec3 Normal;
+// in vec3 FragPos;
+//
+// uniform sampler2D texture_diffuse1;
+//
+// void main()
+// {
+//     vec3 albedo = texture(texture_diffuse1, TexCoords).rgb;
+//     FragColor = vec4(albedo, 1.0);
+// }

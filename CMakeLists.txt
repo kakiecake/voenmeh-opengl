@@ -28,9 +28,12 @@ target_link_libraries(scene PRIVATE stb)
 find_package(tinyobjloader CONFIG REQUIRED)
 target_link_libraries(scene PRIVATE tinyobjloader::tinyobjloader)
 
+find_package(assimp CONFIG REQUIRED)
+
 target_link_libraries(scene PRIVATE
     OpenGL::GL
     glfw
     GLEW::GLEW
     glm::glm
+    assimp::assimp
 )
