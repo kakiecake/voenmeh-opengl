@@ -1,6 +1,7 @@
 #include <GL/glew.h>
 #include <GLFW/glfw3.h>
 
+#include "./camera.cpp"
 #include "./loader.cpp"
 
 #include <glm/glm.hpp>
@@ -27,6 +28,11 @@ constexpr float ORBIT_RADIUS_Y = 0.25f * 0.45f;
 float deltaTime = 0.0f;
 float lastFrame = 0.0f;
 
+float lastX = SCR_WIDTH / 2.0f;
+float lastY = SCR_HEIGHT / 2.0f;
+bool firstMouse = true;
+Camera camera;
+
 glm::vec3 chairOffset(0.0f);
 
 void processInput(GLFWwindow *window) {
@@ -41,6 +47,30 @@ void processInput(GLFWwindow *window) {
     chairOffset.x = -speed;
   if (glfwGetKey(window, GLFW_KEY_RIGHT) == GLFW_PRESS)
     chairOffset.x = speed;
+
+  camera.ProcessKeyboard(glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS,
+                         glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS,
+                         glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS,
+                         glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS,
+                         glfwGetKey(window, GLFW_KEY_SPACE) == GLFW_PRESS,
+                         glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS,
+                         deltaTime);
+}
+
+void mouseCallback(GLFWwindow *window, double xpos, double ypos) {
+  if (firstMouse) {
+    lastX = xpos;
+    lastY = ypos;
+    firstMouse = false;
+  }
+
+  float xoffset = xpos - lastX;
+  float yoffset = lastY - ypos; // reversed
+
+  lastX = xpos;
+  lastY = ypos;
+
+  camera.ProcessMouseMovement(xoffset, yoffset);
 }
 
 GLFWwindow *initWindow() {
@@ -54,6 +84,9 @@ GLFWwindow *initWindow() {
 
   if (!window)
     throw std::runtime_error("Failed to create GLFW window");
+
+  glfwSetCursorPosCallback(window, mouseCallback);
+  glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
 
   glfwMakeContextCurrent(window);
   glViewport(0, 0, SCR_WIDTH, SCR_HEIGHT);
@@ -149,7 +182,7 @@ int main() {
       glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
       shader.use();
-      shader.setMat4("view", createViewMatrix());
+      shader.setMat4("view", camera.GetViewMatrix());
       shader.setMat4("projection", createProjectionMatrix());
 
       table.Draw(shader);
