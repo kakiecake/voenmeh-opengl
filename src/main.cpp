@@ -13,33 +13,37 @@
 #include "shader.h"
 
 #include <iostream>
+#include <stdexcept>
 
-const unsigned int SCR_WIDTH = 1920;
-const unsigned int SCR_HEIGHT = 1080;
-const float SPIN_SPEED = 0.5f; // radians per second (slow rotation)
+constexpr unsigned int SCR_WIDTH = 1920;
+constexpr unsigned int SCR_HEIGHT = 1080;
+
+constexpr float MOVE_SPEED = 10.0f;
+constexpr float ORBIT_PERIOD = 2.0f;
+
+constexpr float ORBIT_RADIUS_X = 0.25f * 1.2f;
+constexpr float ORBIT_RADIUS_Y = 0.25f * 0.45f;
 
 float deltaTime = 0.0f;
 float lastFrame = 0.0f;
 
-// glm::vec3 movablePos(-0.5f, 2.0f, 0.0f);
-glm::vec3 movablePos(0.0f, 0.0f, 0.0f);
+glm::vec3 chairOffset(0.0f);
 
 void processInput(GLFWwindow *window) {
-  float speed = 10.0f * deltaTime;
-  // float speed = 500.0f * deltaTime;
-  movablePos = glm::vec3(0.0f, 0.0f, 0.0f);
+  chairOffset = glm::vec3(0.0f);
+  const float speed = MOVE_SPEED * deltaTime;
 
   if (glfwGetKey(window, GLFW_KEY_UP) == GLFW_PRESS)
-    movablePos.z = speed;
+    chairOffset.y = speed;
   if (glfwGetKey(window, GLFW_KEY_DOWN) == GLFW_PRESS)
-    movablePos.z = -speed;
+    chairOffset.y = -speed;
   if (glfwGetKey(window, GLFW_KEY_LEFT) == GLFW_PRESS)
-    movablePos.y = -speed;
+    chairOffset.x = -speed;
   if (glfwGetKey(window, GLFW_KEY_RIGHT) == GLFW_PRESS)
-    movablePos.y = speed;
+    chairOffset.x = speed;
 }
 
-int main() {
+GLFWwindow *initWindow() {
   glfwInit();
   glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
   glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
@@ -47,110 +51,126 @@ int main() {
 
   GLFWwindow *window =
       glfwCreateWindow(SCR_WIDTH, SCR_HEIGHT, "OpenGL Scene", nullptr, nullptr);
+
+  if (!window)
+    throw std::runtime_error("Failed to create GLFW window");
+
   glfwMakeContextCurrent(window);
   glViewport(0, 0, SCR_WIDTH, SCR_HEIGHT);
 
+  return window;
+}
+
+void initOpenGL() {
   glewExperimental = GL_TRUE;
-  if (glewInit() != GLEW_OK) {
-    std::cerr << "GLEW init failed" << std::endl;
-    return -1;
-  }
+  if (glewInit() != GLEW_OK)
+    throw std::runtime_error("GLEW init failed");
 
   glEnable(GL_DEPTH_TEST);
   glDisable(GL_CULL_FACE);
+}
 
-  Shader shader("shaders/vertex.glsl", "shaders/fragment.glsl");
+glm::mat4 fbxRotation() {
+  return glm::rotate(glm::mat4(1.0f), glm::radians(-90.0f),
+                     glm::vec3(1.0f, 0.0f, 0.0f));
+}
 
-  Model table("models/more/Dining Table/FBX/DiningRoom/DiningTable.fbx");
+void setupTable(Model &table) { table.modelVec = fbxRotation(); }
 
-  table.modelVec = glm::translate(table.modelVec, glm::vec3(0.0f, 0.0f, 0.0f));
-  table.modelVec = glm::scale(table.modelVec, glm::vec3(1.0f));
-  table.modelVec = glm::rotate(table.modelVec,
-                               glm::radians(-90.0f),       // angle
-                               glm::vec3(1.0f, 0.0f, 0.0f) // X-axis
-  );
-
-  Model chair("models/more/Dining Chair/FBX/DiningRoom/DiningChair.fbx");
-  chair.modelVec = glm::scale(chair.modelVec, glm::vec3(1.0f));
-  chair.modelVec = glm::rotate(chair.modelVec, glm::radians(-90.0f),
-                               glm::vec3(1.0f, 0.0f, 0.0f));
+void setupChair(Model &chair) {
+  chair.modelVec = fbxRotation();
   chair.modelVec = glm::rotate(chair.modelVec, glm::radians(-90.0f),
                                glm::vec3(0.0f, 0.0f, 1.0f));
   chair.modelVec = glm::translate(chair.modelVec, glm::vec3(-0.5f, 2.0f, 0.0f));
+}
 
-  Model bottle("models/more/Beer Bottle/FBX/DiningRoom/BeerBottle.fbx");
+void setupBottle(Model &bottle) {
+  bottle.modelVec = fbxRotation();
   bottle.modelVec = glm::scale(bottle.modelVec, glm::vec3(2.5f));
-  bottle.modelVec = glm::rotate(bottle.modelVec,
-                                glm::radians(-90.0f),       // angle
-                                glm::vec3(1.0f, 0.0f, 0.0f) // X-axis
-  );
   bottle.modelVec =
       glm::translate(bottle.modelVec, glm::vec3(0.0f, 0.0f, 0.6f));
+}
 
-  glm::mat4 initialBottleModelVec = bottle.modelVec;
+glm::mat4 createViewMatrix() {
+  return glm::lookAt(glm::vec3(0.0f, 3.0f, 6.0f), glm::vec3(0.0f, 0.0f, -2.0f),
+                     glm::vec3(0.0f, 1.0f, 0.0f));
+}
 
-  Texture glassTexture;
-  glassTexture.id = loadTexture("textures/sphere.png");
-  glassTexture.type = "texture_diffuse";
-  glassTexture.path = "textures/glass.png";
+glm::mat4 createProjectionMatrix() {
+  return glm::perspective(glm::radians(45.0f),
+                          static_cast<float>(SCR_WIDTH) / SCR_HEIGHT, 0.1f,
+                          100.0f);
+}
 
-  Texture woodTexture;
-  woodTexture.id = loadTexture("textures/wood.png");
-  woodTexture.type = "texture_diffuse";
-  woodTexture.path = "textures/wood.png";
+glm::mat4 animateBottle(const glm::mat4 &baseTransform, float time) {
+  const float omega = glm::two_pi<float>() / ORBIT_PERIOD;
 
-  table.meshes[0].textures.push_back(woodTexture);
-  chair.meshes[0].textures.push_back(woodTexture);
-  bottle.meshes[0].textures.push_back(glassTexture);
+  float x = ORBIT_RADIUS_X * std::cos(omega * time);
+  float y = ORBIT_RADIUS_Y * std::sin(omega * time);
 
-  std::cout << "loaded everything successfully" << std::endl;
-  std::cout << woodTexture.id << " " << glassTexture.id << std::endl;
+  return baseTransform * glm::translate(glm::mat4(1.0f), glm::vec3(x, y, 0.0f));
+}
 
-  while (!glfwWindowShouldClose(window)) {
-    float currentFrame = glfwGetTime();
-    deltaTime = currentFrame - lastFrame;
-    lastFrame = currentFrame;
+int main() {
+  try {
+    GLFWwindow *window = initWindow();
+    initOpenGL();
 
-    processInput(window);
+    Shader shader("shaders/vertex.glsl", "shaders/fragment.glsl");
 
-    // glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
-    glClearColor(0.8f, 0.8f, 0.8f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    Model table("models/DiningTable.fbx");
+    Model chair("models/DiningChair.fbx");
+    Model bottle("models/BeerBottle.fbx");
 
-    shader.use();
+    setupTable(table);
+    setupChair(chair);
+    setupBottle(bottle);
 
-    glm::mat4 view =
-        glm::lookAt(glm::vec3(0.0f, 3.0f, 6.0f), glm::vec3(0.0f, 0.0f, -2.0f),
-                    glm::vec3(0.0f, 1.0f, 0.0f));
+    Texture glassTexture{loadTexture("textures/sphere.png"), "texture_diffuse",
+                         "textures/glass.png"};
 
-    glm::mat4 projection =
-        glm::perspective(glm::radians(45.0f),
-                         (float)SCR_WIDTH / (float)SCR_HEIGHT, 0.1f, 100.0f);
+    Texture woodTexture{loadTexture("textures/wood.png"), "texture_diffuse",
+                        "textures/wood.png"};
 
-    shader.setMat4("view", view);
-    shader.setMat4("projection", projection);
+    table.meshes[0].textures.push_back(woodTexture);
+    chair.meshes[0].textures.push_back(woodTexture);
+    bottle.meshes[0].textures.push_back(glassTexture);
 
-    table.Draw(shader);
+    glm::mat4 bottleBaseTransform = bottle.modelVec;
 
-    chair.modelVec = glm::translate(chair.modelVec, movablePos);
-    chair.Draw(shader);
+    while (!glfwWindowShouldClose(window)) {
+      float currentFrame = glfwGetTime();
+      deltaTime = currentFrame - lastFrame;
+      lastFrame = currentFrame;
 
-    float radius = 0.25f;
-    float period = 2.0f;
-    float omega = glm::two_pi<float>() / period;
+      processInput(window);
 
-    float xOffset = radius * 1.2 * std::cos(omega * currentFrame);
-    float yOffset = radius * 0.45 * std::sin(omega * currentFrame);
+      glClearColor(0.8f, 0.8f, 0.8f, 1.0f);
+      glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-    bottle.modelVec =
-        initialBottleModelVec *
-        glm::translate(glm::mat4(1.0f), glm::vec3(xOffset, yOffset, 0.0f));
-    bottle.Draw(shader);
+      shader.use();
+      shader.setMat4("view", createViewMatrix());
+      shader.setMat4("projection", createProjectionMatrix());
 
-    glfwSwapBuffers(window);
-    glfwPollEvents();
+      table.Draw(shader);
+
+      glm::mat4 chairTransform =
+          glm::translate(glm::mat4(1.0f), chairOffset) * chair.modelVec;
+      chair.modelVec = chairTransform;
+      chair.Draw(shader);
+
+      bottle.modelVec = animateBottle(bottleBaseTransform, currentFrame);
+      bottle.Draw(shader);
+
+      glfwSwapBuffers(window);
+      glfwPollEvents();
+    }
+
+    glfwTerminate();
+  } catch (const std::exception &e) {
+    std::cerr << "[Fatal Error] " << e.what() << std::endl;
+    return -1;
   }
 
-  glfwTerminate();
   return 0;
 }

@@ -7,7 +7,6 @@
 #include <assimp/postprocess.h>
 #include <assimp/scene.h>
 #include <glm/glm.hpp>
-#include <iostream>
 #include <string>
 #include <vector>
 
@@ -19,9 +18,9 @@ struct Vertex {
 };
 
 struct Texture {
-  unsigned int id;  // OpenGL texture ID
-  std::string type; // "texture_diffuse", "texture_normal", etc.
-  std::string path; // For caching / debugging
+  unsigned int id;
+  std::string type;
+  std::string path;
 };
 
 unsigned loadTexture(const std::string &path) {
@@ -113,21 +112,17 @@ private:
     glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(unsigned int),
                  indices.data(), GL_STATIC_DRAW);
 
-    // Position
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void *)0);
 
-    // Normal
     glEnableVertexAttribArray(1);
     glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex),
                           (void *)offsetof(Vertex, normal));
 
-    // TexCoords
     glEnableVertexAttribArray(2);
     glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex),
                           (void *)offsetof(Vertex, texCoords));
 
-    // Tangent
     glEnableVertexAttribArray(3);
     glVertexAttribPointer(3, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex),
                           (void *)offsetof(Vertex, tangent));
@@ -140,7 +135,7 @@ class Model {
 public:
   std::vector<Mesh> meshes;
   std::string directory;
-  std::vector<Texture> texturesLoaded; // prevents duplicates
+  std::vector<Texture> texturesLoaded;
   glm::mat4 modelVec = glm::mat4(1.0f);
 
   Model(const std::string &path) { loadModel(path); }
@@ -236,7 +231,6 @@ private:
 
       std::string filename = directory + "/" + str.C_Str();
 
-      // texture cache check
       bool skip = false;
       for (auto &loaded : texturesLoaded) {
         if (loaded.path == filename) {
@@ -294,6 +288,5 @@ Mesh processMesh(aiMesh *mesh, const aiScene *scene) {
       indices.push_back(face.mIndices[j]);
   }
 
-  // materials handled below
   return Mesh(vertices, indices, textures);
 }
