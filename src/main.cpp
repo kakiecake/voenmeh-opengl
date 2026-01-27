@@ -21,20 +21,22 @@ const float SPIN_SPEED = 0.5f; // radians per second (slow rotation)
 float deltaTime = 0.0f;
 float lastFrame = 0.0f;
 
-glm::vec3 movablePos(-0.5f, 2.0f, 0.0f);
+// glm::vec3 movablePos(-0.5f, 2.0f, 0.0f);
+glm::vec3 movablePos(0.0f, 0.0f, 0.0f);
 
 void processInput(GLFWwindow *window) {
   float speed = 10.0f * deltaTime;
   // float speed = 500.0f * deltaTime;
+  movablePos = glm::vec3(0.0f, 0.0f, 0.0f);
 
   if (glfwGetKey(window, GLFW_KEY_UP) == GLFW_PRESS)
-    movablePos.z += speed;
+    movablePos.z = speed;
   if (glfwGetKey(window, GLFW_KEY_DOWN) == GLFW_PRESS)
-    movablePos.z -= speed;
+    movablePos.z = -speed;
   if (glfwGetKey(window, GLFW_KEY_LEFT) == GLFW_PRESS)
-    movablePos.y -= speed;
+    movablePos.y = -speed;
   if (glfwGetKey(window, GLFW_KEY_RIGHT) == GLFW_PRESS)
-    movablePos.y += speed;
+    movablePos.y = speed;
 }
 
 int main() {
@@ -60,11 +62,35 @@ int main() {
   Shader shader("shaders/vertex.glsl", "shaders/fragment.glsl");
 
   Model table("models/more/Dining Table/FBX/DiningRoom/DiningTable.fbx");
+
+  table.modelVec = glm::translate(table.modelVec, glm::vec3(0.0f, 0.0f, 0.0f));
+  table.modelVec = glm::scale(table.modelVec, glm::vec3(1.0f));
+  table.modelVec = glm::rotate(table.modelVec,
+                               glm::radians(-90.0f),       // angle
+                               glm::vec3(1.0f, 0.0f, 0.0f) // X-axis
+  );
+
   Model chair("models/more/Dining Chair/FBX/DiningRoom/DiningChair.fbx");
+  chair.modelVec = glm::scale(chair.modelVec, glm::vec3(1.0f));
+  chair.modelVec = glm::rotate(chair.modelVec, glm::radians(-90.0f),
+                               glm::vec3(1.0f, 0.0f, 0.0f));
+  chair.modelVec = glm::rotate(chair.modelVec, glm::radians(-90.0f),
+                               glm::vec3(0.0f, 0.0f, 1.0f));
+  chair.modelVec = glm::translate(chair.modelVec, glm::vec3(-0.5f, 2.0f, 0.0f));
+
   Model bottle("models/more/Beer Bottle/FBX/DiningRoom/BeerBottle.fbx");
+  bottle.modelVec = glm::scale(bottle.modelVec, glm::vec3(2.5f));
+  bottle.modelVec = glm::rotate(bottle.modelVec,
+                                glm::radians(-90.0f),       // angle
+                                glm::vec3(1.0f, 0.0f, 0.0f) // X-axis
+  );
+  bottle.modelVec =
+      glm::translate(bottle.modelVec, glm::vec3(0.0f, 0.0f, 0.6f));
+
+  glm::mat4 initialBottleModelVec = bottle.modelVec;
 
   Texture glassTexture;
-  glassTexture.id = loadTexture("textures/glass.png");
+  glassTexture.id = loadTexture("textures/sphere.png");
   glassTexture.type = "texture_diffuse";
   glassTexture.path = "textures/glass.png";
 
@@ -104,42 +130,21 @@ int main() {
     shader.setMat4("view", view);
     shader.setMat4("projection", projection);
 
-    // 6. Model transform
-    glm::mat4 model = glm::mat4(1.0f);
-    model = glm::translate(model, glm::vec3(0.0f, 0.0f, 0.0f));
-    model = glm::scale(model, glm::vec3(1.0f));
-    model = glm::rotate(model,
-                        glm::radians(-90.0f),       // angle
-                        glm::vec3(1.0f, 0.0f, 0.0f) // X-axis
-    );
-    shader.setMat4("model", model);
     table.Draw(shader);
 
-    model = glm::mat4(1.0f);
-    model = glm::scale(model, glm::vec3(1.0f));
-    model = glm::rotate(model,
-                        glm::radians(-90.0f),       // angle
-                        glm::vec3(1.0f, 0.0f, 0.0f) // X-axis
-    );
-    model = glm::rotate(model,
-                        glm::radians(-90.0f),       // angle
-                        glm::vec3(0.0f, 0.0f, 1.0f) // X-axis
-    );
-    // model = glm::translate(model, glm::vec3(2.0f, 0.0f, 0.0f));
-    model = glm::translate(model, movablePos);
-
-    shader.setMat4("model", model);
+    chair.modelVec = glm::translate(chair.modelVec, movablePos);
     chair.Draw(shader);
 
-    model = glm::mat4(1.0f);
-    model = glm::scale(model, glm::vec3(2.5f));
-    model = glm::rotate(model,
-                        glm::radians(-90.0f),       // angle
-                        glm::vec3(1.0f, 0.0f, 0.0f) // X-axis
-    );
-    model = glm::translate(model, glm::vec3(0.0f, 0.0f, 0.6f));
+    float radius = 0.25f;
+    float period = 2.0f;
+    float omega = glm::two_pi<float>() / period;
 
-    shader.setMat4("model", model);
+    float xOffset = radius * 1.2 * std::cos(omega * currentFrame);
+    float yOffset = radius * 0.45 * std::sin(omega * currentFrame);
+
+    bottle.modelVec =
+        initialBottleModelVec *
+        glm::translate(glm::mat4(1.0f), glm::vec3(xOffset, yOffset, 0.0f));
     bottle.Draw(shader);
 
     glfwSwapBuffers(window);

@@ -141,10 +141,12 @@ public:
   std::vector<Mesh> meshes;
   std::string directory;
   std::vector<Texture> texturesLoaded; // prevents duplicates
+  glm::mat4 modelVec = glm::mat4(1.0f);
 
   Model(const std::string &path) { loadModel(path); }
 
   void Draw(Shader &shader) {
+    shader.setMat4("model", modelVec);
     for (auto &mesh : meshes)
       mesh.Draw(shader);
   }
