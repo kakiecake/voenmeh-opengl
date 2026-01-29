@@ -1,12 +1,17 @@
 #include "shader.h"
 #include "stb_image.h"
-#include "tiny_obj_loader.h"
+
 #include <GL/glew.h>
 #include <GLFW/glfw3.h>
+
 #include <assimp/Importer.hpp>
 #include <assimp/postprocess.h>
 #include <assimp/scene.h>
+
 #include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -17,27 +22,30 @@ struct Vertex {
   glm::vec3 tangent;
 };
 
-struct Texture {
-  unsigned int id;
-  std::string type;
-  std::string path;
+struct Material {
+  unsigned int diffuseTexture;
+  float diffuseStrength;
+  float specularStrength;
+  float shininess;
 };
 
-unsigned loadTexture(const std::string &path) {
-  int w, h, c;
+unsigned int loadTexture(const std::string &path) {
+  int width, height, channels;
   stbi_set_flip_vertically_on_load(true);
-  unsigned char *data = stbi_load(path.c_str(), &w, &h, &c, 0);
+
+  unsigned char *data = stbi_load(path.c_str(), &width, &height, &channels, 0);
 
   if (!data)
-    throw std::runtime_error("Texture load failed");
+    throw std::runtime_error("Failed to load texture: " + path);
 
-  GLenum format = (c == 4) ? GL_RGBA : GL_RGB;
+  GLenum format = (channels == 4) ? GL_RGBA : GL_RGB;
 
-  GLuint tex;
-  glGenTextures(1, &tex);
-  glBindTexture(GL_TEXTURE_2D, tex);
-  glTexImage2D(GL_TEXTURE_2D, 0, format, w, h, 0, format, GL_UNSIGNED_BYTE,
-               data);
+  unsigned int textureID;
+  glGenTextures(1, &textureID);
+
+  glBindTexture(GL_TEXTURE_2D, textureID);
+  glTexImage2D(GL_TEXTURE_2D, 0, format, width, height, 0, format,
+               GL_UNSIGNED_BYTE, data);
   glGenerateMipmap(GL_TEXTURE_2D);
 
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
@@ -47,51 +55,26 @@ unsigned loadTexture(const std::string &path) {
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 
   stbi_image_free(data);
-  return tex;
+  return textureID;
 }
 
 class Mesh {
 public:
   std::vector<Vertex> vertices;
   std::vector<unsigned int> indices;
-  std::vector<Texture> textures;
-
   unsigned int VAO;
 
-  Mesh(std::vector<Vertex> vertices, std::vector<unsigned int> indices,
-       std::vector<Texture> textures)
-      : vertices(vertices), indices(indices), textures(textures) {
+  Mesh(const std::vector<Vertex> &vertices,
+       const std::vector<unsigned int> &indices)
+      : vertices(vertices), indices(indices) {
     setupMesh();
   }
 
-  void Draw(Shader &shader) {
-    unsigned int diffuseNr = 1;
-    unsigned int specularNr = 1;
-    unsigned int normalNr = 1;
-
-    for (unsigned int i = 0; i < textures.size(); i++) {
-      glActiveTexture(GL_TEXTURE0 + i);
-
-      std::string number;
-      std::string name = textures[i].type;
-
-      if (name == "texture_diffuse")
-        number = std::to_string(diffuseNr++);
-      else if (name == "texture_specular")
-        number = std::to_string(specularNr++);
-      else if (name == "texture_normal")
-        number = std::to_string(normalNr++);
-
-      shader.setInt(name + number, i);
-      glBindTexture(GL_TEXTURE_2D, textures[i].id);
-    }
-
+  void Draw() const {
     glBindVertexArray(VAO);
     glDrawElements(GL_TRIANGLES, static_cast<unsigned int>(indices.size()),
-                   GL_UNSIGNED_INT, 0);
+                   GL_UNSIGNED_INT, nullptr);
     glBindVertexArray(0);
-
-    glActiveTexture(GL_TEXTURE0);
   }
 
 private:
@@ -134,16 +117,27 @@ private:
 class Model {
 public:
   std::vector<Mesh> meshes;
-  std::string directory;
-  std::vector<Texture> texturesLoaded;
-  glm::mat4 modelVec = glm::mat4(1.0f);
+  glm::mat4 modelMatrix{1.0f};
+  Material material;
 
-  Model(const std::string &path) { loadModel(path); }
+  Model(const std::string &path, const Material &material)
+      : material(material) {
+    loadModel(path);
+  }
 
-  void Draw(Shader &shader) {
-    shader.setMat4("model", modelVec);
-    for (auto &mesh : meshes)
-      mesh.Draw(shader);
+  void Draw(Shader &shader) const {
+    shader.setMat4("model", modelMatrix);
+
+    shader.setFloat("material.diffuseStrength", material.diffuseStrength);
+    shader.setFloat("material.specularStrength", material.specularStrength);
+    shader.setFloat("material.shininess", material.shininess);
+
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, material.diffuseTexture);
+    shader.setInt("material.diffuse", 0);
+
+    for (const auto &mesh : meshes)
+      mesh.Draw();
   }
 
 private:
@@ -156,46 +150,45 @@ private:
     if (!scene || !scene->mRootNode)
       throw std::runtime_error(importer.GetErrorString());
 
-    directory = path.substr(0, path.find_last_of('/'));
     processNode(scene->mRootNode, scene);
   }
 
   void processNode(aiNode *node, const aiScene *scene) {
     for (unsigned int i = 0; i < node->mNumMeshes; i++) {
       aiMesh *mesh = scene->mMeshes[node->mMeshes[i]];
-      meshes.push_back(processMesh(mesh, scene));
+      meshes.push_back(processMesh(mesh));
     }
 
     for (unsigned int i = 0; i < node->mNumChildren; i++)
       processNode(node->mChildren[i], scene);
   }
 
-  Mesh processMesh(aiMesh *mesh, const aiScene *scene) {
+  Mesh processMesh(aiMesh *mesh) {
     std::vector<Vertex> vertices;
     std::vector<unsigned int> indices;
-    std::vector<Texture> textures;
 
     for (unsigned int i = 0; i < mesh->mNumVertices; i++) {
-      Vertex vertex;
+      Vertex v{};
 
-      vertex.position = {mesh->mVertices[i].x, mesh->mVertices[i].y,
-                         mesh->mVertices[i].z};
+      v.position = {mesh->mVertices[i].x, mesh->mVertices[i].y,
+                    mesh->mVertices[i].z};
 
-      vertex.normal = {mesh->mNormals[i].x, mesh->mNormals[i].y,
-                       mesh->mNormals[i].z};
+      v.normal = {mesh->mNormals[i].x, mesh->mNormals[i].y,
+                  mesh->mNormals[i].z};
 
       if (mesh->mTextureCoords[0]) {
-        vertex.texCoords = {mesh->mTextureCoords[0][i].x,
-                            mesh->mTextureCoords[0][i].y};
-      } else
-        vertex.texCoords = {0.0f, 0.0f};
+        v.texCoords = {mesh->mTextureCoords[0][i].x,
+                       mesh->mTextureCoords[0][i].y};
+      } else {
+        v.texCoords = {0.0f, 0.0f};
+      }
 
-      vertex.tangent = mesh->mTangents ? glm::vec3(mesh->mTangents[i].x,
-                                                   mesh->mTangents[i].y,
-                                                   mesh->mTangents[i].z)
-                                       : glm::vec3(0.0f);
+      if (mesh->mTangents) {
+        v.tangent = {mesh->mTangents[i].x, mesh->mTangents[i].y,
+                     mesh->mTangents[i].z};
+      }
 
-      vertices.push_back(vertex);
+      vertices.push_back(v);
     }
 
     for (unsigned int i = 0; i < mesh->mNumFaces; i++) {
@@ -204,89 +197,6 @@ private:
         indices.push_back(face.mIndices[j]);
     }
 
-    aiMaterial *material = scene->mMaterials[mesh->mMaterialIndex];
-
-    auto diffuseMaps = loadMaterialTextures(material, aiTextureType_DIFFUSE,
-                                            "texture_diffuse");
-    textures.insert(textures.end(), diffuseMaps.begin(), diffuseMaps.end());
-
-    auto specularMaps = loadMaterialTextures(material, aiTextureType_SPECULAR,
-                                             "texture_specular");
-    textures.insert(textures.end(), specularMaps.begin(), specularMaps.end());
-
-    auto normalMaps =
-        loadMaterialTextures(material, aiTextureType_NORMALS, "texture_normal");
-    textures.insert(textures.end(), normalMaps.begin(), normalMaps.end());
-
-    return Mesh(vertices, indices, textures);
-  }
-
-  std::vector<Texture> loadMaterialTextures(aiMaterial *mat, aiTextureType type,
-                                            const std::string &typeName) {
-    std::vector<Texture> textures;
-
-    for (unsigned int i = 0; i < mat->GetTextureCount(type); i++) {
-      aiString str;
-      mat->GetTexture(type, i, &str);
-
-      std::string filename = directory + "/" + str.C_Str();
-
-      bool skip = false;
-      for (auto &loaded : texturesLoaded) {
-        if (loaded.path == filename) {
-          textures.push_back(loaded);
-          skip = true;
-          break;
-        }
-      }
-
-      if (!skip) {
-        Texture texture;
-        texture.id = loadTexture(filename);
-        texture.type = typeName;
-        texture.path = filename;
-
-        textures.push_back(texture);
-        texturesLoaded.push_back(texture);
-      }
-    }
-    return textures;
+    return Mesh(vertices, indices);
   }
 };
-
-Mesh processMesh(aiMesh *mesh, const aiScene *scene) {
-  std::vector<Vertex> vertices;
-  std::vector<unsigned> indices;
-  std::vector<Texture> textures;
-
-  for (unsigned i = 0; i < mesh->mNumVertices; i++) {
-    Vertex v;
-
-    v.position = {mesh->mVertices[i].x, mesh->mVertices[i].y,
-                  mesh->mVertices[i].z};
-
-    v.normal = {mesh->mNormals[i].x, mesh->mNormals[i].y, mesh->mNormals[i].z};
-
-    if (mesh->mTextureCoords[0]) {
-      v.texCoords = {mesh->mTextureCoords[0][i].x,
-                     mesh->mTextureCoords[0][i].y};
-    } else {
-      v.texCoords = {0.0f, 0.0f};
-    }
-
-    if (mesh->mTangents) {
-      v.tangent = {mesh->mTangents[i].x, mesh->mTangents[i].y,
-                   mesh->mTangents[i].z};
-    }
-
-    vertices.push_back(v);
-  }
-
-  for (unsigned i = 0; i < mesh->mNumFaces; i++) {
-    aiFace face = mesh->mFaces[i];
-    for (unsigned j = 0; j < face.mNumIndices; j++)
-      indices.push_back(face.mIndices[j]);
-  }
-
-  return Mesh(vertices, indices, textures);
-}

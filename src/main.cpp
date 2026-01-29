@@ -78,6 +78,7 @@ GLFWwindow *initWindow() {
   glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
   glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
   glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+  glEnable(GL_FRAMEBUFFER_SRGB);
 
   GLFWwindow *window =
       glfwCreateWindow(SCR_WIDTH, SCR_HEIGHT, "OpenGL Scene", nullptr, nullptr);
@@ -108,20 +109,21 @@ glm::mat4 fbxRotation() {
                      glm::vec3(1.0f, 0.0f, 0.0f));
 }
 
-void setupTable(Model &table) { table.modelVec = fbxRotation(); }
+void setupTable(Model &table) { table.modelMatrix = fbxRotation(); }
 
 void setupChair(Model &chair) {
-  chair.modelVec = fbxRotation();
-  chair.modelVec = glm::rotate(chair.modelVec, glm::radians(-90.0f),
-                               glm::vec3(0.0f, 0.0f, 1.0f));
-  chair.modelVec = glm::translate(chair.modelVec, glm::vec3(-0.5f, 2.0f, 0.0f));
+  chair.modelMatrix = fbxRotation();
+  chair.modelMatrix = glm::rotate(chair.modelMatrix, glm::radians(-90.0f),
+                                  glm::vec3(0.0f, 0.0f, 1.0f));
+  chair.modelMatrix =
+      glm::translate(chair.modelMatrix, glm::vec3(-0.5f, 2.0f, 0.0f));
 }
 
 void setupBottle(Model &bottle) {
-  bottle.modelVec = fbxRotation();
-  bottle.modelVec = glm::scale(bottle.modelVec, glm::vec3(2.5f));
-  bottle.modelVec =
-      glm::translate(bottle.modelVec, glm::vec3(0.0f, 0.0f, 0.6f));
+  bottle.modelMatrix = fbxRotation();
+  bottle.modelMatrix = glm::scale(bottle.modelMatrix, glm::vec3(2.5f));
+  bottle.modelMatrix =
+      glm::translate(bottle.modelMatrix, glm::vec3(0.0f, 0.0f, 0.6f));
 }
 
 glm::mat4 createViewMatrix() {
@@ -151,25 +153,30 @@ int main() {
 
     Shader shader("shaders/vertex.glsl", "shaders/fragment.glsl");
 
-    Model table("models/DiningTable.fbx");
-    Model chair("models/DiningChair.fbx");
-    Model bottle("models/BeerBottle.fbx");
+    Material woodMaterial;
+    woodMaterial.diffuseTexture = loadTexture("textures/wood.png");
+    woodMaterial.diffuseStrength = 0.8f;
+    woodMaterial.specularStrength = 0.05f;
+    woodMaterial.shininess = 8.0f;
+
+    Material glassMaterial;
+    glassMaterial.diffuseTexture = loadTexture("textures/glass.png");
+    glassMaterial.diffuseStrength = 0.8f;
+    glassMaterial.specularStrength = 1.0f;
+    glassMaterial.shininess = 32.0f;
+
+    Model table("models/DiningTable.fbx", woodMaterial);
+    Model chair("models/DiningChair.fbx", woodMaterial);
+    Model bottle("models/BeerBottle.fbx", glassMaterial);
 
     setupTable(table);
     setupChair(chair);
     setupBottle(bottle);
 
-    Texture glassTexture{loadTexture("textures/sphere.png"), "texture_diffuse",
-                         "textures/glass.png"};
+    glm::mat4 bottleBaseTransform = bottle.modelMatrix;
 
-    Texture woodTexture{loadTexture("textures/wood.png"), "texture_diffuse",
-                        "textures/wood.png"};
-
-    table.meshes[0].textures.push_back(woodTexture);
-    chair.meshes[0].textures.push_back(woodTexture);
-    bottle.meshes[0].textures.push_back(glassTexture);
-
-    glm::mat4 bottleBaseTransform = bottle.modelVec;
+    shader.use();
+    shader.setFloat("ambientStrength", 0.3f);
 
     while (!glfwWindowShouldClose(window)) {
       float currentFrame = glfwGetTime();
@@ -181,18 +188,17 @@ int main() {
       glClearColor(0.8f, 0.8f, 0.8f, 1.0f);
       glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-      shader.use();
       shader.setMat4("view", camera.GetViewMatrix());
       shader.setMat4("projection", createProjectionMatrix());
 
       table.Draw(shader);
 
       glm::mat4 chairTransform =
-          glm::translate(glm::mat4(1.0f), chairOffset) * chair.modelVec;
-      chair.modelVec = chairTransform;
+          glm::translate(glm::mat4(1.0f), chairOffset) * chair.modelMatrix;
+      chair.modelMatrix = chairTransform;
       chair.Draw(shader);
 
-      bottle.modelVec = animateBottle(bottleBaseTransform, currentFrame);
+      bottle.modelMatrix = animateBottle(bottleBaseTransform, currentFrame);
       bottle.Draw(shader);
 
       glfwSwapBuffers(window);

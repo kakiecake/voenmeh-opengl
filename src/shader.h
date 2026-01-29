@@ -2,6 +2,7 @@
 #include <GL/glew.h>
 #include <fstream>
 #include <glm/glm.hpp>
+#include <iostream>
 #include <sstream>
 #include <string>
 
@@ -53,5 +54,9 @@ public:
 
   void setInt(const std::string &name, const int i) {
     glUniform1i(glGetUniformLocation(ID, name.c_str()), i);
+  }
+
+  void setFloat(const std::string &name, const float i) {
+    glUniform1f(glGetUniformLocation(ID, name.c_str()), i);
   }
 };
